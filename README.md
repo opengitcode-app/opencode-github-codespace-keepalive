@@ -10,7 +10,7 @@ after the last event.
 - Gated by a flag file: `/workspaces/.opencode-persistent/keepalive.enabled`
   (checkbox/dashboard toggle creates/removes it)
 - Debounced: max 1 ping / 30 s
-- Verified live Dec 3–4, 2026: pings fire on `session.inbox.delivered` and
+- Pings fire on `session.inbox.delivered` and
   `session.step.started`, exit 0 (see plan doc §5 + §27)
 
 ## Install
