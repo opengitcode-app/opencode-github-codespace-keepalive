@@ -3,7 +3,7 @@
 # Usage: curl -fsSL <raw-url>/install.sh | bash
 set -e
 REPO_RAW="${1:-https://raw.githubusercontent.com/opengitcode-app/opencode-github-codespace-keepalive/main}"
-DIR="$HOME/.opencode/plugins"          # global: applies to every project
+DIR="$HOME/.config/opencode/plugins"   # global: applies to every project
 mkdir -p "$DIR"
 curl -fsSL "$REPO_RAW/plugins/keepalive.js" -o "$DIR/keepalive.js"
 echo "keepalive plugin installed to $DIR/keepalive.js"
