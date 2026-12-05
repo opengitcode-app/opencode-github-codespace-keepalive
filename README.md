@@ -13,9 +13,25 @@ The flag file is the only source of truth:
 /workspaces/.opencode-persistent/keepalive.enabled
 ```
 
-- Debounced: max 1 ping / 30 s **per server process**
+- Debounced: max 1 ping per **idle timeout ÷ 6**, per server process
+  (GitHub's default 30 min → one ping every 5 min)
 - Pings fire on `session.inbox.delivered` and `session.step.started`
 - The plugin never talks to a database or backend
+
+## Ping interval
+
+The interval is derived from the codespace's actual idle timeout, read once at
+startup from the GitHub API (`GET /user/codespaces/{name}` →
+`idle_timeout_minutes`):
+
+```
+interval = idle timeout / 6
+```
+
+Six pings land inside one timeout period, so the timer is refreshed well
+before it can expire — and the interval scales down automatically for users
+with shorter timeouts (GitHub allows 5–240 minutes). If the API cannot be
+read, the same formula is applied to GitHub's 30-minute default (5 min).
 
 ## Why the debounce is process-wide
 
@@ -28,7 +44,7 @@ two directories loads the plugin twice.
 Each instance receives the same session events. A module-level `lastPing`
 would be private to each location's copy, so every prompt would produce two
 SSH pings. The plugin keeps the timestamp on `globalThis` instead, so all
-instances in one process share a single 30-second window and only one ping
+instances in one process share a single ping window and only one ping
 fires.
 
 This is in-memory and needs no lock file. It covers the normal deployment

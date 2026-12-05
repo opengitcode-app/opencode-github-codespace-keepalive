@@ -55,7 +55,8 @@ const SHARED_KEY = Symbol.for("opencode.keepalive.shared")
 const shared = (globalThis[SHARED_KEY] ??= { lastPing: 0, instances: 0 })
 ```
 
-Every instance in the server process shares one 30-second window. The
+Every instance in the server process shares one ping window (idle timeout ÷
+6, default 5 min). The
 check-then-set runs in one synchronous step, so two locations cannot both
 claim the same window. RPC is still registered per location because RPC is a
 location service; every location's `/api/rpc/keepalive/*` route keeps working.
