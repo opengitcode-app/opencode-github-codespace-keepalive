@@ -13,9 +13,31 @@ The flag file is the only source of truth:
 /workspaces/.opencode-persistent/keepalive.enabled
 ```
 
-- Debounced: max 1 ping / 30 s
+- Debounced: max 1 ping / 30 s **per server process**
 - Pings fire on `session.inbox.delivered` and `session.step.started`
 - The plugin never talks to a database or backend
+
+## Why the debounce is process-wide
+
+OpenCode 2.x activates plugins per **location** (a directory/workspace), and the
+global config directory is scanned for every location. A plugin installed in
+`~/.config/opencode/plugins` is therefore instantiated once per active
+location in the same server process. For example, a server with sessions in
+two directories loads the plugin twice.
+
+Each instance receives the same session events. A module-level `lastPing`
+would be private to each location's copy, so every prompt would produce two
+SSH pings. The plugin keeps the timestamp on `globalThis` instead, so all
+instances in one process share a single 30-second window and only one ping
+fires.
+
+This is in-memory and needs no lock file. It covers the normal deployment
+(one `opencode serve` process). If you deliberately run more than one OpenCode
+server process in the same codespace, each process has its own window; add an
+OS-level lock only if that setup matters to you.
+
+See [`docs/plugin-lifecycle.md`](docs/plugin-lifecycle.md) for the source trace
+and the alternatives considered.
 
 ## Install
 

@@ -8,12 +8,20 @@
 //   POST /api/rpc/keepalive/get  { "input": {} }
 //   POST /api/rpc/keepalive/set  { "input": { "enabled": true } }
 // Without a dashboard the flag can still be managed manually (touch / rm).
+//
+// OpenCode activates plugins per location (a directory/workspace), and the
+// global config directory is scanned for every location. A plugin installed in
+// ~/.config/opencode/plugins is therefore instantiated once per active
+// location in the same server process. The debounce lives on globalThis so
+// every instance in the process shares one ping interval; module-level state
+// would be private to each location's copy.
 const MIN_PING_INTERVAL_MS = 30_000
 const STATE_DIR = "/workspaces/.opencode-persistent"
 const FLAG = `${STATE_DIR}/keepalive.enabled`
 const LOG = `${STATE_DIR}/keepalive-events.log`
 
-let lastPing = 0
+const SHARED_KEY = Symbol.for("opencode.keepalive.shared")
+const shared = (globalThis[SHARED_KEY] ??= { lastPing: 0, instances: 0 })
 
 const Keepalive = {
   id: "keepalive",
@@ -67,6 +75,8 @@ export default {
     // The dashboard drives the flag through RPC. If the running server has no
     // RPC support (or the plugin is used without a dashboard), the flag file
     // stays the manual control surface and pings keep working.
+    shared.instances += 1
+    const location = ctx.location?.directory ?? "unknown"
     if (ctx.rpc?.register) {
       try {
         await ctx.rpc.register(Keepalive, {
@@ -77,12 +87,16 @@ export default {
             return { enabled: existsSync(FLAG) }
           },
         })
-        log("setup: keepalive loaded (rpc=on)")
+        log(
+          `setup: keepalive loaded (rpc=on, location=${location}, instances=${shared.instances})`
+        )
       } catch (error) {
         log(`setup: rpc registration failed: ${error?.message ?? error}`)
       }
     } else {
-      log("setup: keepalive loaded (rpc=unavailable, manual flag only)")
+      log(
+        `setup: keepalive loaded (rpc=unavailable, location=${location}, instances=${shared.instances})`
+      )
     }
 
     const controller = new AbortController()
@@ -95,12 +109,15 @@ export default {
         if (!existsSync(FLAG)) continue
 
         const now = Date.now()
-        if (now - lastPing < MIN_PING_INTERVAL_MS) continue
+        // Shared across all instances in this process; the check and the
+        // assignment run in one synchronous step, so two locations cannot
+        // both claim the same window.
+        if (now - shared.lastPing < MIN_PING_INTERVAL_MS) continue
 
         const name = process.env.CODESPACE_NAME
         if (!name) continue
 
-        lastPing = now
+        shared.lastPing = now
         exec(`gh codespace ssh -c ${name} -- echo keepalive-ping`, (err, out) =>
           log(
             `ping exit=${err ? `ERR ${err.code}` : 0} out=${String(out).trim().slice(0, 30)}`
@@ -109,6 +126,9 @@ export default {
       }
     })()
 
-    return () => controller.abort()
+    return () => {
+      controller.abort()
+      shared.instances = Math.max(0, shared.instances - 1)
+    }
   },
 }
